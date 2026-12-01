@@ -183,12 +183,14 @@ patch and the package.
 
 ## References to similar projects and approaches
 
-| Link | Brief description |
-|---|---|
-| https://github.com/skbskhud/p104-unlock-v3/tree/main | Windows 10/11 x64 project; useful reference for the same underlying Gen1→Gen2 issue. Its `docs/09-物理层实测记录-2026-10-31.md` and `docs/evidence/` files are especially good sources for register-level detail and measured behavior. |
-| https://github.com/skbskhud/p104-gen2-unlock | Related P104-100 Gen2 unlock project; useful for cross-checking the observed Gen1→Gen2 behavior and recovery pattern. |
-| https://github.com/dartraiden/NVIDIA-patcher | General NVIDIA patching project for driver and GPU configuration workarounds. |
-| https://github.com/WJNKAC/nvidia-p104-unlock-gen2-for-linux | Linux-focused P104-100 Gen2 unlock implementation, useful for comparing the Linux-side approach to the Windows references. |
+While this project builds on community discoveries around the P104-100's BAR0 link registers and Resource Manager (RM) downgrade behavior, it differs in how the fix is packaged and maintained: instead of standalone userspace daemons, scheduled tasks, or manual post-boot scripts, **`nvidia-p104-gen2` patches the open NVIDIA kernel module directly via DKMS and ships as a standard `.deb` package**—surviving kernel upgrades automatically without touching closed-source driver binaries.
+
+| Project | Platform & Approach | How `nvidia-p104-gen2` differs |
+| :--- | :--- | :--- |
+| [WJNKAC/nvidia-p104-unlock-gen2-for-linux](https://github.com/WJNKAC/nvidia-p104-unlock-gen2-for-linux) | **Linux** — Script-driven kernel patch (`bin/20-install.sh`) plus a manual post-boot push script (`bin/push.sh`). Useful reference for `LnkCap2`/`LnkCtl2` behavior and CUDA-init downgrades. | Integrates directly into standard **Debian/Ubuntu packaging (`apt`/`dpkg`) and DKMS**, hooks `rm_init_adapter()` with a 250 ms in-kernel watchdog, and requires no manual push scripts after reboot or kernel updates. |
+| [skbskhud/p104-unlock-v3](https://github.com/skbskhud/p104-unlock-v3) | **Windows 10/11 x64** — Live userspace/BYOVD unlock tool with a resident watchdog and extensive hardware measurements (`docs/09-物理层实测记录-2026-10-31.md` and `docs/evidence/` files are especially good sources for register-level detail). | Targets **Linux natively at the kernel-module level** rather than relying on a Windows userspace process or scheduled task. |
+| [skbskhud/p104-gen2-unlock](https://github.com/skbskhud/p104-gen2-unlock) | **Windows** — Earlier P104-100 Gen2 unlock tool; useful for cross-checking observed Gen1→Gen2 recovery patterns. | Native Linux DKMS kernel-module implementation with zero userspace runtime dependencies beyond `nvidia-persistenced`. |
+| [dartraiden/NVIDIA-patcher](https://github.com) | **Cross-platform** — General binary/driver patcher for NVIDIA GPU configuration workarounds. | Leaves closed-source NVIDIA binaries completely untouched (`dpkg -V` stays clean) by patching only the open GPU kernel module source at DKMS build time. |
 
 ## License
 
