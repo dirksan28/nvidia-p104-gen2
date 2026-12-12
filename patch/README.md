@@ -5,8 +5,9 @@ from PCIe Gen1 (2.5 GT/s) to Gen2 (5.0 GT/s x4), together with the files it was
 derived from, the tools used to prove the register offsets, and a task prompt
 that walks an agent — or a human — through applying it.
 
-Verified against `nvidia-srv` 580.178.04 on Ubuntu 26.04, kernel
-`7.0.0-43-generic`.
+Verified against `nvidia-srv` 580.178.04 on Ubuntu 26.04, kernels
+`7.0.0-43-generic` and `7.0.0-44-generic` (the latter built and booted with the
+Gen2 link and watchdog active; the load measurement was run on 43).
 
 ## Choose your path
 

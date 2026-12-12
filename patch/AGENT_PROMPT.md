@@ -54,9 +54,11 @@ package and not something to run on a machine where the package is installed.
 
 ## 1. Mission, boundaries, stop conditions
 
-**Deliverable:** `LnkSta: Speed 5GT/s, Width x4` on the GPU and its root port,
-`pcie.link.gen.current=2`, persistence mode enabled, and a watchdog thread
-(`nv-p104-gen2-wd`) that restores Gen2 after the Resource Manager drops it.
+**Deliverable:** `LnkSta: Speed 5GT/s, Width x4` and `LnkCap2` advertising
+5 GT/s on the GPU and its root port, persistence mode enabled, and a watchdog
+thread (`nv-p104-gen2-wd`) that restores Gen2 after the Resource Manager drops
+it. `pcie.link.gen.current` is not an acceptance field: the RM samples the
+capability at adapter init and can keep reporting Gen1 after a boot (§9).
 
 **Boundaries:**
 
@@ -653,7 +655,10 @@ Acceptance:
 ```bash
 sudo lspci -s 01:00.0 -vv | grep -E 'LnkCap:|LnkSta:'   # 5GT/s x4 both
 sudo lspci -s 00:01.0 -vv | grep -E 'LnkCap:|LnkSta:'
-nvidia-smi --query-gpu=persistence_mode,pcie.link.gen.current,pcie.link.gen.max,pcie.link.width.current --format=csv,noheader
+sudo setpci -s 01:00.0 CAP_EXP+2c.l                    # 00000006 (5 GT/s)
+sudo setpci -s 01:00.0 CAP_EXP+12.w                    # 1042 (Gen2 x4)
+nvidia-smi --query-gpu=persistence_mode,pcie.link.gen.current --format=csv,noheader
+        # informational only: can still read 1,1 after a boot (see §1)
 sudo dmesg | grep 'P104-100'
 ps -eo comm | grep nv-p104-gen2-wd
 ```

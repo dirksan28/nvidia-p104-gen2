@@ -199,8 +199,11 @@ Verify:
   sudo lspci -s 01:00.0 -vv | grep -E 'LnkCap:|LnkSta:'
         expect: LnkCap Speed 5GT/s ... / LnkSta Speed 5GT/s, Width x4
 
-  nvidia-smi --query-gpu=persistence_mode,pcie.link.gen.current --format=csv
-        expect: Enabled, 2
+  sudo setpci -s 01:00.0 CAP_EXP+2c.l
+        expect: 00000006 (5 GT/s advertised in LnkCap2)
+
+  sudo setpci -s 01:00.0 CAP_EXP+12.w
+        expect: 1042 (Gen2 x4 in LnkSta)
 
   sudo dmesg | grep P104-100
         expect: "P104-100: PCIe Gen2 unlock applied, LNKSTA=0x1042"
@@ -210,6 +213,12 @@ Verify:
 
   sudo dkms status
         expect: nvidia-srv/580.178.04, $(uname -r), x86_64: installed
+
+  Judge the link by LnkCap2/LnkSta, not by pcie.link.gen.current: the Resource
+  Manager samples the capability at adapter init, so nvidia-smi and nvtop can
+  report Gen1 after a boot even while the link is at 5.0 GT/s. A
+  "sudo systemctl restart nvidia-persistenced" makes the reported value agree
+  again, at the cost of one adapter re-init.
 
 If the link is still 2.5 GT/s, check:
 

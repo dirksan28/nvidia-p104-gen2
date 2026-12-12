@@ -39,7 +39,7 @@ idly and recovered within ~0.2 s of each RM downgrade.
 
 | | |
 |---|---|
-| OS | Ubuntu 26.04 LTS; developed and verified on kernel `7.0.0-43-generic` |
+| OS | Ubuntu 26.04 LTS; developed and verified on kernel `7.0.0-43-generic`, also built and run on `7.0.0-44-generic` (Gen2 link, watchdog active) |
 | Driver | `nvidia-dkms-580-server` exactly 580.178.04 (DKMS module `nvidia-srv`) |
 | GPU | P104-100, PCI ID `10de:1b87`; slot/root port must support 5 GT/s (x4 here) |
 | Build | kernel headers for the running kernel, `dkms`, gcc/make |
@@ -134,10 +134,16 @@ contains the patch, and reloads the driver only if nothing holds
 
 ```bash
 sudo lspci -s 01:00.0 -vv | grep -E 'LnkCap:|LnkSta:'  # 5GT/s, x4
-nvidia-smi --query-gpu=persistence_mode,pcie.link.gen.current \
-           --format=csv,noheader                       # Enabled, 2
+sudo setpci -s 01:00.0 CAP_EXP+2c.l                    # 00000006: 5 GT/s in LnkCap2
+sudo setpci -s 01:00.0 CAP_EXP+12.w                    # 1042: Gen2 x4 in LnkSta
 ps -eo comm | grep nv-p104-gen2-wd                     # watchdog thread
 ```
+
+Judge the link by `LnkCap2`/`LnkSta`, not by `pcie.link.gen.current`: the
+Resource Manager samples the capability during adapter init, so `nvidia-smi`
+and `nvtop` can report Gen1 after a boot while the link already runs at
+5.0 GT/s. `sudo systemctl restart nvidia-persistenced` makes the reported value
+agree again, at the cost of one adapter re-init.
 
 Removal is `sudo dpkg -r nvidia-srv-p104-gen2`, which rebuilds and reinstalls
 the stock module. Full preconditions, Secure Boot notes and troubleshooting are
@@ -190,7 +196,7 @@ While this project builds on community discoveries around the P104-100's BAR0 li
 | [WJNKAC/nvidia-p104-unlock-gen2-for-linux](https://github.com/WJNKAC/nvidia-p104-unlock-gen2-for-linux) | **Linux** — Script-driven kernel patch (`bin/20-install.sh`) plus a manual post-boot push script (`bin/push.sh`). Useful reference for `LnkCap2`/`LnkCtl2` behavior and CUDA-init downgrades. | Integrates directly into standard **Debian/Ubuntu packaging (`apt`/`dpkg`) and DKMS**, hooks `rm_init_adapter()` with a 250 ms in-kernel watchdog, and requires no manual push scripts after reboot or kernel updates. |
 | [skbskhud/p104-unlock-v3](https://github.com/skbskhud/p104-unlock-v3) | **Windows 10/11 x64** — Live userspace/BYOVD unlock tool with a resident watchdog and extensive hardware measurements (`docs/09-物理层实测记录-2026-10-31.md` and `docs/evidence/` files are especially good sources for register-level detail). | Targets **Linux natively at the kernel-module level** rather than relying on a Windows userspace process or scheduled task. |
 | [skbskhud/p104-gen2-unlock](https://github.com/skbskhud/p104-gen2-unlock) | **Windows** — Earlier P104-100 Gen2 unlock tool; useful for cross-checking observed Gen1→Gen2 recovery patterns. | Native Linux DKMS kernel-module implementation with zero userspace runtime dependencies beyond `nvidia-persistenced`. |
-| [dartraiden/NVIDIA-patcher](https://github.com) | **Cross-platform** — General binary/driver patcher for NVIDIA GPU configuration workarounds. | Leaves closed-source NVIDIA binaries completely untouched (`dpkg -V` stays clean) by patching only the open GPU kernel module source at DKMS build time. |
+| [dartraiden/NVIDIA-patcher](https://github.com/dartraiden/NVIDIA-patcher) | **Cross-platform** — General binary/driver patcher for NVIDIA GPU configuration workarounds. | Leaves closed-source NVIDIA binaries completely untouched (`dpkg -V` stays clean) by patching only the open GPU kernel module source at DKMS build time. |
 
 ## License
 
