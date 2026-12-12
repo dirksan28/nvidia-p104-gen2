@@ -18,7 +18,7 @@ package instead.
 |---|---|
 | OS | Ubuntu 26.04 LTS (Debian-family packaging) |
 | Driver | `nvidia-dkms-580-server` exactly `580.178.04-0ubuntu0.26.04.1` |
-| Kernel | any kernel that driver supports, with `linux-headers-$(uname -r)` |
+| Kernel | any kernel that driver supports, with `linux-headers-$(uname -r)`; verified on `7.0.0-43-generic`, also built and run on `7.0.0-44-generic` |
 | GPU | P104-100, PCI ID `10de:1b87`; slot/root port must support 5 GT/s |
 | Build | `dkms`, `build-essential`, kernel headers, `zstd`, `pciutils` |
 | Secure Boot | disabled, or a MOK enrolled for DKMS-signed modules |
@@ -50,7 +50,7 @@ Then install the package from this release:
 sudo apt install ./nvidia-srv-p104-gen2_580.178.04-1_all.deb
 ```
 
-`apt install ./file.deb` resolves dependencies; `dpkg -i` does not. The script
+`apt install ./file.deb` resolves the dependencies. The script
 builds the patched module for the running kernel, aborts if the built module
 does not contain the patch, regenerates the initramfs, and reloads the driver
 only when no process holds `/dev/nvidia*`.
@@ -58,15 +58,22 @@ only when no process holds `/dev/nvidia*`.
 ## Verify
 
 ```bash
-sudo lspci -s 01:00.0 -vv | grep -E 'LnkCap:|LnkSta:'
+sudo lspci -d 10de:1b87 -vv | grep -E 'LnkCap:|LnkSta:'
 #   LnkSta: ... Speed 5GT/s, Width x4
 
-nvidia-smi --query-gpu=persistence_mode,pcie.link.gen.current --format=csv,noheader
-#   Enabled, 2
+sudo setpci -d 10de:1b87 CAP_EXP+2c.l     # 00000006: 5 GT/s in LnkCap2
+sudo setpci -d 10de:1b87 CAP_EXP+12.w     # 1042: Gen2 x4 in LnkSta
 
 ps -eo comm | grep nv-p104-gen2-wd    # watchdog thread present
 sudo dmesg | grep 'P104-100:'         # "PCIe Gen2 unlock applied, LNKSTA=0x1042"
+sudo dkms status                      # nvidia-srv/580.178.04, $(uname -r), installed
 ```
+
+Judge the link by `LnkCap2`/`LnkSta`, not by `pcie.link.gen.current`: the
+Resource Manager samples the capability at adapter init, so `nvidia-smi` and
+`nvtop` can report Gen1 after a boot while the link already runs at 5.0 GT/s.
+`sudo systemctl restart nvidia-persistenced` makes the reported value agree
+again, at the cost of one adapter re-init.
 
 If `LnkSta` still says 2.5 GT/s, the module was built but not loaded: stop
 whatever holds `/dev/nvidia*` and reboot, then check again.

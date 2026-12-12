@@ -86,7 +86,7 @@ mkdir -p "$T/nvidia" "$T/common/inc"
 for f in nvidia/nv-pci.c nvidia/nv.c common/inc/nv-pci.h; do
     cp "patch/source/pristine/$f" "$T/$f"
 done
-( cd "$T" && patch -p1 < "$P" ) || exit 1
+( cd "$T" && patch -p1 --fuzz=0 < "$P" ) || exit 1
 for f in nvidia/nv-pci.c nvidia/nv.c common/inc/nv-pci.h; do
     cmp "$T/$f" "patch/source/patched/$f"
 done
@@ -103,19 +103,20 @@ bash -n deb/packaging/DEBIAN/prerm
 # 4. host state after install
 dpkg -V nvidia-srv-p104-gen2 && dpkg -V nvidia-dkms-580-server
 zstd -dc /lib/modules/$(uname -r)/updates/dkms/nvidia.ko.zst | strings | grep -c 'P104-100:'
+for d in /sys/bus/pci/devices/*; do [ "$(cat "$d/vendor" 2>/dev/null):$(cat "$d/device" 2>/dev/null)" = "0x10de:0x1b87" ] && cat "$d/current_link_speed"; done
 ps -eo comm | grep nv-p104-gen2-wd
-cat /sys/bus/pci/devices/0000:01:00.0/current_link_speed
 ```
 
 ## Build, install, remove
 
 Follow `deb/REBUILD.md` steps 0–9. In short: build with
 `dpkg-deb --build --root-owner-group packaging <name>.deb`, install with
-`dpkg -i`, verify the link, `dpkg -r` to prove the revert, then reinstall and
-leave the host patched. The package is not bit-reproducible (ar timestamps) —
-compare payload content, never the `.deb` checksum. Before reinstalling, stop
-every CUDA client (any container or process using the GPU, plus `nvtop`); the
-`postinst` stops `nvidia-persistenced` itself. Restart the clients afterwards.
+`apt install ./<name>.deb`, verify the link, `dpkg -r` to prove the revert,
+then reinstall and leave the host patched. The package is not bit-reproducible
+(ar timestamps) — compare payload content, never the `.deb` checksum. Before
+reinstalling, stop every CUDA client (any container or process using the GPU,
+plus `nvtop`); the `postinst` stops `nvidia-persistenced` itself. Restart the
+clients afterwards.
 
 ## Code conventions
 

@@ -5,7 +5,9 @@ goal is a P104-100 (`10de:1b87`) whose PCIe link runs at **5.0 GT/s x4** and
 returns to it after every adapter re-initialisation.
 
 Everything here was executed on the reference host: Ubuntu 26.04, kernel
-`7.0.0-43-generic`, DKMS module `nvidia-srv` 580.178.04. The canonical change is
+`7.0.0-43-generic`, DKMS module `nvidia-srv` 580.178.04. The same patch was
+also built and booted on `7.0.0-44-generic` (5.0 GT/s link and watchdog
+verified; the load measurement was run on 43). The canonical change is
 [`p104-gen2.patch`](p104-gen2.patch); if a snippet below ever disagrees with it,
 the patch wins. §11 records why the code looks the way it does, §13 the failure
 modes seen in practice.
@@ -58,7 +60,7 @@ package and not something to run on a machine where the package is installed.
 5 GT/s on the GPU and its root port, persistence mode enabled, and a watchdog
 thread (`nv-p104-gen2-wd`) that restores Gen2 after the Resource Manager drops
 it. `pcie.link.gen.current` is not an acceptance field: the RM samples the
-capability at adapter init and can keep reporting Gen1 after a boot (§9).
+capability at adapter init and can keep reporting Gen1 after a boot (§11.4).
 
 **Boundaries:**
 
@@ -126,12 +128,16 @@ this file.
 ## 3. Phase A — preflight and baseline
 
 ```bash
-cat /sys/bus/pci/devices/0000:01:00.0/{current_link_speed,max_link_speed,current_link_width}
+for d in /sys/bus/pci/devices/*; do [ "$(cat "$d/vendor" 2>/dev/null):$(cat "$d/device" 2>/dev/null)" = "0x10de:0x1b87" ] && cat "$d/current_link_speed" "$d/max_link_speed" "$d/current_link_width"; done
 sudo lspci -s 01:00.0 -vv | grep -E 'LnkCap:|LnkSta:'
 sudo lspci -s 00:01.0 -vv | grep -E 'LnkCap:|LnkSta:'
 pgrep -a 'Xorg|Xwayland|gnome-shell'          # expect nothing on a headless host
 lsmod | grep '^nvidia'
 ```
+
+The BDFs `01:00.0` (GPU) and `00:01.0` (root port) are this host's example;
+substitute the address from `lspci -nn -d 10de:1b87` and its parent if they
+differ.
 
 A stock P104-100 reads `LnkCap: Speed 2.5GT/s` and `LnkSta: 2.5GT/s x4`;
 the root port may advertise more (`8 GT/s x16` here). Record both.
@@ -658,7 +664,7 @@ sudo lspci -s 00:01.0 -vv | grep -E 'LnkCap:|LnkSta:'
 sudo setpci -s 01:00.0 CAP_EXP+2c.l                    # 00000006 (5 GT/s)
 sudo setpci -s 01:00.0 CAP_EXP+12.w                    # 1042 (Gen2 x4)
 nvidia-smi --query-gpu=persistence_mode,pcie.link.gen.current --format=csv,noheader
-        # informational only: can still read 1,1 after a boot (see §1)
+        # informational only: can still read 1,1 after a boot (see §11.4)
 sudo dmesg | grep 'P104-100'
 ps -eo comm | grep nv-p104-gen2-wd
 ```
@@ -832,8 +838,12 @@ explicit large copy does.
 - If the RM ever re-asserts faster than the watchdog can undo, **loosen**
   `NV_P104_GEN2_TICK_MS` rather than shortening it: chasing a faster RM only
   adds retrains without reducing the Gen1 duty.
-- Only kernel `7.0.0-43` was rebuilt here; rebuild any other installed kernel
-  with the same commands before booting it.
+- `pcie.link.gen.current` is sampled at adapter init and can keep reporting
+  Gen1 after a boot while `LnkSta` is Gen2; judge the link by `LnkCap2` and
+  `LnkSta` (or by bandwidth) instead.
+- Both installed kernels (`7.0.0-43` and `7.0.0-44`) were rebuilt here, and 44
+  booted with the Gen2 link and the watchdog running; rebuild every other
+  installed kernel with the same commands before booting it.
 - DKMS has `AUTOINSTALL=yes`, so kernel updates rebuild the patched module
   automatically. Re-verify after a **driver** update: the source anchors and
   the `rm_init_adapter` location can move.

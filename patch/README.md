@@ -126,7 +126,7 @@ mkdir -p "$T/nvidia" "$T/common/inc"
 for f in nvidia/nv-pci.c nvidia/nv.c common/inc/nv-pci.h; do
     cp "source/pristine/$f" "$T/$f"
 done
-( cd "$T" && patch -p1 < "$P" ) || exit 1
+( cd "$T" && patch -p1 --fuzz=0 < "$P" ) || exit 1
 for f in nvidia/nv-pci.c nvidia/nv.c common/inc/nv-pci.h; do
     cmp "$T/$f" "source/patched/$f"
 done

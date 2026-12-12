@@ -86,7 +86,7 @@ Not required, but worth knowing:
 
 Useful to record before installing:
 
-        sudo lspci -s 01:00.0 -vv | grep -E 'LnkCap:|LnkSta:'
+        sudo lspci -d 10de:1b87 -vv | grep -E 'LnkCap:|LnkSta:'
         nvidia-smi --query-gpu=persistence_mode,pcie.link.gen.current \
                    --format=csv,noheader
 
@@ -168,7 +168,7 @@ Step 7 - verify the stock driver works
     # expect: nvidia-srv/580.178.04, $(uname -r), x86_64: installed
     ls /usr/src/nvidia-srv-580.178.04/dkms.conf
     lsmod | grep '^nvidia'
-    sudo lspci -s 01:00.0 -vv | grep -E 'LnkCap:|LnkSta:'
+    sudo lspci -d 10de:1b87 -vv | grep -E 'LnkCap:|LnkSta:'
     # stock state: both 2.5GT/s, Width x4
 
 Once that is true, all preconditions listed in the section above are satisfied
@@ -182,9 +182,7 @@ INSTALL
 
   sudo apt install ./nvidia-srv-p104-gen2_580.178.04-1_all.deb
 
-or, without apt (no automatic dependency resolution):
-
-  sudo dpkg -i nvidia-srv-p104-gen2_580.178.04-1_all.deb
+apt install ./file.deb resolves the dependencies.
 
 postinst will:
   - rebuild the NVIDIA module for the running kernel with the patch,
@@ -196,13 +194,13 @@ postinst will:
 
 Verify:
 
-  sudo lspci -s 01:00.0 -vv | grep -E 'LnkCap:|LnkSta:'
+  sudo lspci -d 10de:1b87 -vv | grep -E 'LnkCap:|LnkSta:'
         expect: LnkCap Speed 5GT/s ... / LnkSta Speed 5GT/s, Width x4
 
-  sudo setpci -s 01:00.0 CAP_EXP+2c.l
+  sudo setpci -d 10de:1b87 CAP_EXP+2c.l
         expect: 00000006 (5 GT/s advertised in LnkCap2)
 
-  sudo setpci -s 01:00.0 CAP_EXP+12.w
+  sudo setpci -d 10de:1b87 CAP_EXP+12.w
         expect: 1042 (Gen2 x4 in LnkSta)
 
   sudo dmesg | grep P104-100
@@ -248,7 +246,7 @@ prerm stops nvidia-persistenced so the driver can be reloaded. postrm then:
 
 Verify the revert:
 
-  sudo lspci -s 01:00.0 -vv | grep LnkSta:
+  sudo lspci -d 10de:1b87 -vv | grep LnkSta:
         expect: Speed 2.5GT/s, Width x4
 
   nvidia-smi --query-gpu=persistence_mode,pcie.link.gen.current --format=csv

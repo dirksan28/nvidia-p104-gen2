@@ -133,10 +133,10 @@ contains the patch, and reloads the driver only if nothing holds
 ### Verify
 
 ```bash
-sudo lspci -s 01:00.0 -vv | grep -E 'LnkCap:|LnkSta:'  # 5GT/s, x4
-sudo setpci -s 01:00.0 CAP_EXP+2c.l                    # 00000006: 5 GT/s in LnkCap2
-sudo setpci -s 01:00.0 CAP_EXP+12.w                    # 1042: Gen2 x4 in LnkSta
-ps -eo comm | grep nv-p104-gen2-wd                     # watchdog thread
+sudo lspci -d 10de:1b87 -vv | grep -E 'LnkCap:|LnkSta:'  # 5GT/s, x4
+sudo setpci -d 10de:1b87 CAP_EXP+2c.l                    # 00000006: 5 GT/s in LnkCap2
+sudo setpci -d 10de:1b87 CAP_EXP+12.w                    # 1042: Gen2 x4 in LnkSta
+ps -eo comm | grep nv-p104-gen2-wd                       # watchdog thread
 ```
 
 Judge the link by `LnkCap2`/`LnkSta`, not by `pcie.link.gen.current`: the

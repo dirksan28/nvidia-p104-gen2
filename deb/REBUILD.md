@@ -56,7 +56,7 @@ Paths below are relative to the repository root; `deb/` is this directory. Use
 ## Step 0 — preflight
 
 ```bash
-uname -r                                     # 7.0.0-43-generic
+uname -r                                     # e.g. 7.0.0-43-generic or 7.0.0-44-generic
 dpkg -l nvidia-dkms-580-server | tail -1     # 580.178.04-0ubuntu0.26.04.1
 ls -d /usr/src/nvidia-srv-*/                 # must include ...-580.178.04
 dkms status                                  # nvidia-srv/580.178.04, <krel>, x86_64: installed
@@ -89,8 +89,8 @@ mkdir -p "$T/nvidia" "$T/common/inc"
 for f in nvidia/nv-pci.c nvidia/nv.c common/inc/nv-pci.h; do
     cp ../patch/source/pristine/$f "$T/$f"
 done
-( cd "$T" && patch -p1 --dry-run < ../patch/p104-gen2.patch )   # exit 0
-( cd "$T" && patch -p1           < ../patch/p104-gen2.patch )
+( cd "$T" && patch -p1 --dry-run --fuzz=0 < ../patch/p104-gen2.patch )   # exit 0
+( cd "$T" && patch -p1 --fuzz=0           < ../patch/p104-gen2.patch )
 cmp "$T/nvidia/nv-pci.c"            ../patch/source/patched/nvidia/nv-pci.c
 cmp "$T/nvidia/nv.c"                ../patch/source/patched/nvidia/nv.c
 cmp "$T/common/inc/nv-pci.h"        ../patch/source/patched/common/inc/nv-pci.h
@@ -133,7 +133,7 @@ Expected, and all of it matters:
 * `Version: 580.178.04-1`
 * `Depends: nvidia-dkms-580-server (>= 580.178.04), nvidia-dkms-580-server (<< 580.178.05), dkms, initramfs-tools-core | initramfs-tools | dracut`
   — **do not depend on `initramfs-tools` alone**: this host uses `dracut`, and a
-  hard dependency on `initramfs-tools` makes `dpkg -i` fail before anything runs.
+  hard dependency on `initramfs-tools` breaks the install before anything runs.
   The upper bound is equally load-bearing: with `>=` alone, apt can upgrade to
   580.190, where the version-named DKMS override no longer matches and the
   patch silently stops being applied. The range accepts any packaging revision
@@ -196,11 +196,11 @@ dpkg-deb --fsys-tarfile nvidia-srv-p104-gen2_580.178.04-1_all.deb | \
 
 ## Step 6 — install test
 
-Retesting over an existing install is fine and is the normal path: `dpkg -i`
-re-runs `postinst`.
+Retesting over an existing install is fine and is the normal path: re-running
+`apt install ./nvidia-srv-p104-gen2_580.178.04-1_all.deb` re-runs `postinst`.
 
 ```bash
-sudo -n dpkg -i nvidia-srv-p104-gen2_580.178.04-1_all.deb
+sudo -n apt install ./nvidia-srv-p104-gen2_580.178.04-1_all.deb
 ```
 
 Expected lines (order may vary slightly):
@@ -227,12 +227,15 @@ index. See the triage table.
 Then verify the running system:
 
 ```bash
-sudo -n lspci -s 01:00.0 -vv | grep -E 'LnkCap:|LnkSta:'
+sudo -n lspci -d 10de:1b87 -vv | grep -E 'LnkCap:|LnkSta:'
 #   LnkCap ... Speed 5GT/s, Width x4
 #   LnkSta ... Speed 5GT/s, Width x4
 
+sudo -n setpci -d 10de:1b87 CAP_EXP+2c.l     # 00000006 (5 GT/s in LnkCap2)
+sudo -n setpci -d 10de:1b87 CAP_EXP+12.w     # 1042 (Gen2 x4 in LnkSta)
+
 nvidia-smi --query-gpu=persistence_mode,pcie.link.gen.current --format=csv,noheader
-#   Enabled, 2
+#   Enabled, 2 (informational: can read 1,1 after a boot; see readme.txt)
 
 sudo -n dmesg | grep 'P104-100:' | tail -2
 #   ... P104-100: PCIe Gen2 unlock applied, LNKSTA=0x1042 (Speed=2, Width=x4)
@@ -267,7 +270,7 @@ ls /etc/dkms/nvidia-srv-580.178.04.conf \
 #   all three: No such file or directory
 zstd -dc /lib/modules/$(uname -r)/updates/dkms/nvidia.ko.zst | strings | grep -c 'P104-100:'
 #   0
-sudo -n lspci -s 01:00.0 -vv | grep LnkSta:                  # Speed 2.5GT/s, Width x4
+sudo -n lspci -d 10de:1b87 -vv | grep LnkSta:                # Speed 2.5GT/s, Width x4
 nvidia-smi --query-gpu=persistence_mode,pcie.link.gen.current --format=csv,noheader
 #   Disabled, 1
 ```
@@ -279,8 +282,8 @@ so it is not mistaken for a failed revert.
 ## Step 8 — reinstall and leave it patched
 
 ```bash
-sudo -n dpkg -i nvidia-srv-p104-gen2_580.178.04-1_all.deb
-sudo -n lspci -s 01:00.0 -vv | grep LnkSta:                  # 5GT/s, x4
+sudo -n apt install ./nvidia-srv-p104-gen2_580.178.04-1_all.deb
+sudo -n lspci -d 10de:1b87 -vv | grep LnkSta:                # 5GT/s, x4
 nvidia-smi --query-gpu=persistence_mode,pcie.link.gen.current --format=csv,noheader
 #   Enabled, 2
 ```
@@ -328,7 +331,7 @@ source path automatically, so only `MOD`/`VER` need editing.
 | Build succeeds, no `Applying patch` line, module lacks `P104-100:` | override file name does not match `nvidia-srv-<ver>`, or patch file is not in `<src>/patches/` | fix filename / copy the patch |
 | `Applying patch` present but marker missing | patch applied to a tree, but code compiled out / wrong file | inspect `make.log`, confirm the hook landed in `nv-pci.c` |
 | Patch fails with fuzz/offset | driver version differs from the patch | regenerate the patch against the new tree |
-| `ERROR: installed module does not contain the P104-100 code` | verification caught the above **after** `dkms install` | fix, rerun `dpkg -i`; the stock module is what is currently installed |
+| `ERROR: installed module does not contain the P104-100 code` | verification caught the above **after** `dkms install` | fix, rerun `apt install ./nvidia-srv-p104-gen2_580.178.04-1_all.deb`; the stock module is what is currently installed |
 | Install works but link stays 2.5 GT/s | running module is stale, or persistenced drop-in not applied | `systemctl cat nvidia-persistenced.service`, check for `--persistence-mode`; reboot if reload was skipped |
 | `GPU device nodes are in use` on install | a process holds `/dev/nvidia*` (CUDA, X, or persistenced if the stop failed) | stop the user, or reboot; the module on disk is already correct |
 | `dkms build FAILED` | missing headers/toolchain or a real compile error | read `/var/lib/dkms/.../log/make.log`; do not patch around it |
