@@ -16,6 +16,17 @@ While other solutions rely on separate background programs, manual boot scripts,
 * **Easy to update for newer drivers:** Everything needed to rebuild the package for future NVIDIA driver versions is included right in the repository.
 
 
+### Quick Start (Ubuntu 26.04 + Driver 580.178.04)
+
+If you already run `nvidia-dkms-580-server` (`580.178.04`), install the DKMS build prerequisites and the prebuilt `.deb` from the [latest release](https://github.com/dirksan28/nvidia-p104-gen2/releases/latest):
+
+```bash
+sudo apt update && sudo apt install -y dkms build-essential linux-headers-$(uname -r)
+wget https://github.com/dirksan28/nvidia-p104-gen2/releases/download/v580.178.04-1/nvidia-srv-p104-gen2_580.178.04-1_all.deb
+sudo apt install ./nvidia-srv-p104-gen2_580.178.04-1_all.deb
+sudo lspci -d 10de:1b87 -vv | grep -E 'LnkCap:|LnkSta:'   # expect 5GT/s, x4 (reboot if GPU was busy)
+```
+
 ## Introduction
 
 **What it is.** A kernel-module patch, a `.deb` that installs it through DKMS,
@@ -39,7 +50,7 @@ idly and recovered within ~0.2 s of each RM downgrade.
 
 | | |
 |---|---|
-| OS | Ubuntu 26.04 LTS (prebuilt `.deb` targets 26.04's driver version; other Ubuntu/Debian releases work after rebuilding per `REBUILD.md`). Developed and verified on kernel `7.0.0-43-generic`, also built and run on `7.0.0-44-generic` (Gen2 link, watchdog active).|
+| OS | Ubuntu 26.04 LTS / kernel `7.0.0-*` describes the tested reference environment for the prebuilt `.deb` (which targets 26.04's driver version); the kernel patch itself is not limited to kernel 7.0, and other Ubuntu/Debian releases work after rebuilding per `deb/REBUILD.md`. Developed and verified on kernel `7.0.0-43-generic`, also built and run on `7.0.0-44-generic` (Gen2 link, watchdog active).|
 | Driver | `nvidia-dkms-580-server` exactly 580.178.04 (DKMS module `nvidia-srv`) |
 | GPU | P104-100, PCI ID `10de:1b87`; slot/root port must support 5 GT/s (x4 here) |
 | Build | kernel headers for the running kernel, `dkms`, gcc/make |
@@ -80,7 +91,7 @@ ls -d /usr/src/nvidia-srv-* 2>/dev/null     # DKMS source tree present?
 | You have | Do this |
 |---|---|
 | driver 580.178.04 and `/usr/src/nvidia-srv-580.178.04` | install the package, below |
-| another driver version | don't install it — regenerate the patch against your tree: `deb/readme.txt` (*REBUILDING FOR A NEW DRIVER VERSION*) and `patch/AGENT_PROMPT.md` (*Rebasing for another driver version*) |
+| another driver version | don't install it — regenerate the patch against your tree: `deb/REBUILD.md` and `patch/AGENT_PROMPT.md` (*Rebasing for another driver version*) |
 | no NVIDIA driver | install the pinned driver below, reboot, then install the package |
 
 ### Install the exact driver version
@@ -136,7 +147,7 @@ contains the patch, and reloads the driver only if nothing holds
 ```bash
 sudo lspci -d 10de:1b87 -vv | grep -E 'LnkCap:|LnkSta:'  # 5GT/s, x4
 sudo setpci -d 10de:1b87 CAP_EXP+2c.l                    # 00000006: 5 GT/s in LnkCap2
-sudo setpci -d 10de:1b87 CAP_EXP+12.w                    # 1042: Gen2 x4 in LnkSta
+sudo setpci -d 10de:1b87 CAP_EXP+12.w                    # x042: Gen2 x4 in LnkSta (upper bits vary by mainboard/slot clock, e.g. 0042 or 1042; must end in 42: 4 = x4 Width, 2 = Gen2)
 ps -eo comm | grep nv-p104-gen2-wd                       # watchdog thread
 ```
 
@@ -198,7 +209,7 @@ While this project builds on community discoveries around the P104-100's BAR0 li
 | [skbskhud/p104-unlock-v3](https://github.com/skbskhud/p104-unlock-v3) | **Windows 10/11 x64** — Live userspace/BYOVD unlock tool with a resident watchdog and extensive hardware measurements (`docs/09-物理层实测记录-2026-10-31.md` and `docs/evidence/` files are especially good sources for register-level detail). | Targets **Linux natively at the kernel-module level** rather than relying on a Windows userspace process or scheduled task. |
 | [skbskhud/p104-gen2-unlock](https://github.com/skbskhud/p104-gen2-unlock) | **Windows** — Earlier P104-100 Gen2 unlock tool; useful for cross-checking observed Gen1→Gen2 recovery patterns. | Native Linux DKMS kernel-module implementation with zero userspace runtime dependencies beyond `nvidia-persistenced`. |
 | [dartraiden/NVIDIA-patcher](https://github.com/dartraiden/NVIDIA-patcher) | **Cross-platform** — General binary/driver patcher for NVIDIA GPU configuration workarounds. | Leaves closed-source NVIDIA binaries completely untouched (`dpkg -V` stays clean) by patching only the open GPU kernel module source at DKMS build time. |
-| [sergey-automation/P104-Gen2-Linux](https://github.com/sergey-automation/P104-Gen2-Linux) | **Linux (Ubuntu 24.04, Kernel 6.17)** — One-shot Python PCIe link switcher (`p104_pcie_gen_unlock.py`, single/multi-GPU) paired with a single-byte binary patch to `nv-kernel.o_binary` (offset `0xCE8E5`: `or eax, 0x80000` → `0x40000`) to stop CUDA `cuInit` from reverting to Gen1 without a polling watchdog. | Patches only the **MIT/GPLv2 C kernel wrapper** rather than modifying proprietary blobs; avoids **hardcoded driver-version offsets** (Sergey's patch is locked to `535.309.01`); and persists automatically across reboots via **DKMS** without needing a post-boot Python script. |
+| [sergey-automation/P104-Gen2-Linux](https://github.com/sergey-automation/P104-Gen2-Linux) | **Linux (Ubuntu 24.04, Kernel 6.17)** — One-shot Python PCIe link switcher (`p104_pcie_gen_unlock.py`, single/multi-GPU) paired with a single-byte binary patch to `nv-kernel.o_binary` (offset `0xCE8E5`: `or eax, 0x80000` → `0x40000`) to stop CUDA `cuInit` from reverting to Gen1 without a polling watchdog. | Patches only the **MIT/GPLv2 C kernel wrapper** rather than modifying proprietary blobs; avoids **hardcoded driver-version offsets** (Sergey's patch is locked to `535.309.01`); persists automatically across reboots via **DKMS** without needing a post-boot Python script; and scopes register/watchdog handling per `10de:1b87` device (though multi-GPU setups are not yet hardware-verified).|
 
 
 
