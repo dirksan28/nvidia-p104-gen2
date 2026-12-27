@@ -163,6 +163,27 @@ in `deb/readme.txt`. To rebuild the package for another driver, follow
 `deb/REBUILD.md`; to understand or re-derive the patch itself, read
 `patch/README.md` and `patch/AGENT_PROMPT.md`.
 
+### Kernel updates
+
+DKMS rebuilds the patched module automatically whenever a new kernel is installed—no manual reinstall is required.
+
+1. **Keep the NVIDIA driver held** so an `apt upgrade` does not bump it past `580.178.04`:
+   ```bash
+   sudo apt-mark hold nvidia-driver-580-server nvidia-dkms-580-server
+   ```
+2. **Update and reboot** (ensure matching `linux-headers` are installed alongside the new kernel):
+   ```bash
+   sudo apt update && sudo apt full-upgrade && sudo reboot
+   ```
+3. **Verify** after booting into the new kernel:
+   ```bash
+   dkms status
+   sudo lspci -d 10de:1b87 -vv | grep -E 'LnkCap:|LnkSta:'   # expect 5GT/s, x4
+   ```
+
+*(If Secure Boot is enabled, ensure your MOK remains enrolled so the newly built module can load.)*
+
+
 ## Contents
 
 If you are changing the repository rather than just using it, read
