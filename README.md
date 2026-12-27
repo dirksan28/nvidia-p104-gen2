@@ -198,6 +198,9 @@ While this project builds on community discoveries around the P104-100's BAR0 li
 | [skbskhud/p104-unlock-v3](https://github.com/skbskhud/p104-unlock-v3) | **Windows 10/11 x64** — Live userspace/BYOVD unlock tool with a resident watchdog and extensive hardware measurements (`docs/09-物理层实测记录-2026-10-31.md` and `docs/evidence/` files are especially good sources for register-level detail). | Targets **Linux natively at the kernel-module level** rather than relying on a Windows userspace process or scheduled task. |
 | [skbskhud/p104-gen2-unlock](https://github.com/skbskhud/p104-gen2-unlock) | **Windows** — Earlier P104-100 Gen2 unlock tool; useful for cross-checking observed Gen1→Gen2 recovery patterns. | Native Linux DKMS kernel-module implementation with zero userspace runtime dependencies beyond `nvidia-persistenced`. |
 | [dartraiden/NVIDIA-patcher](https://github.com/dartraiden/NVIDIA-patcher) | **Cross-platform** — General binary/driver patcher for NVIDIA GPU configuration workarounds. | Leaves closed-source NVIDIA binaries completely untouched (`dpkg -V` stays clean) by patching only the open GPU kernel module source at DKMS build time. |
+| [sergey-automation/P104-Gen2-Linux](https://github.com/sergey-automation/P104-Gen2-Linux) | **Linux (Ubuntu 24.04, Kernel 6.17)** — One-shot Python PCIe link switcher (`p104_pcie_gen_unlock.py`, single/multi-GPU) paired with a single-byte binary patch to `nv-kernel.o_binary` (offset `0xCE8E5`: `or eax, 0x80000` → `0x40000`) to stop CUDA `cuInit` from reverting to Gen1 without a polling watchdog. | Patches only the **MIT/GPLv2 C kernel wrapper** rather than modifying proprietary blobs; avoids **hardcoded driver-version offsets** (Sergey's patch is locked to `535.309.01`); and persists automatically across reboots via **DKMS** without needing a post-boot Python script. |
+
+
 
 ## License
 
