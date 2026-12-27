@@ -39,7 +39,7 @@ idly and recovered within ~0.2 s of each RM downgrade.
 
 | | |
 |---|---|
-| OS | Ubuntu 26.04 LTS; developed and verified on kernel `7.0.0-43-generic`, also built and run on `7.0.0-44-generic` (Gen2 link, watchdog active) |
+| OS | Ubuntu 26.04 LTS (and newer Ubuntu kernel updates via DKMS); developed and verified on kernel 7.0.0-43-generic, also built and run on 7.0.0-44-generic (Gen2 link, watchdog active) |
 | Driver | `nvidia-dkms-580-server` exactly 580.178.04 (DKMS module `nvidia-srv`) |
 | GPU | P104-100, PCI ID `10de:1b87`; slot/root port must support 5 GT/s (x4 here) |
 | Build | kernel headers for the running kernel, `dkms`, gcc/make |
@@ -47,9 +47,10 @@ idly and recovered within ~0.2 s of each RM downgrade.
 | GPU at install | idle (nothing holding `/dev/nvidia*`), otherwise one reboot |
 | Privileges | root; non-interactive `sudo` expected by the tools and runbook |
 
-Another driver version or another Pascal card means regenerating the patch and
-rebuilding the package; the code is a no-op for any device other than
-`10de:1b87`. Full prerequisites, including installing the stock driver from
+Newer kernel releases rebuild automatically through DKMS without re-packaging.
+Any NVIDIA driver version other than `580.178.04` (or another Pascal card) means 
+regenerating the patch and rebuilding the package; the code is a no-op for any device other than `10de:1b87`.  
+Full prerequisites, including installing the stock driver from
 scratch, are in `deb/readme.txt`.
 
 **Why it is beneficial.** The unlock roughly doubles the host↔GPU link
